@@ -381,8 +381,7 @@ impl Capture for WinCapture {
         let Some(keep) = &plan.keep else {
             // Full screen: the monitor, cropped to the plan's region.
             let (img, rect) = self.monitor_stream(display)?;
-            let mut img = frame::crop(img, [rect[0] as f64, rect[1] as f64], plan.region)?;
-            frame::mask(&mut img, plan.region, &plan.mask);
+            let img = frame::screen_frame(img, [rect[0] as f64, rect[1] as f64], plan.region, &plan.mask)?;
             return self.encode(img, None);
         };
         // Private mode: only the bound instance's own windows, each from its
@@ -433,8 +432,7 @@ impl Capture for WinCapture {
                 keep: *part,
             })
             .collect();
-        let mut img = frame::composite(plan.region, &layers);
-        frame::mask(&mut img, plan.region, &plan.mask);
+        let img = frame::private_frame(plan.region, &layers, &plan.mask);
         self.encode(img, Some(target))
     }
 }

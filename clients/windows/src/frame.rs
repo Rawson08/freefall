@@ -93,6 +93,21 @@ pub fn mask(img: &mut Bgra, region: [f64; 4], rects: &[[f64; 4]]) {
     }
 }
 
+/// The full-screen frame: `crop`, then `mask`. The only image `grab`
+/// encodes on that path, so the mask cannot be left out of it.
+pub fn screen_frame(src: &Bgra, origin: [f64; 2], region: [f64; 4], secure: &[[f64; 4]]) -> Result<Bgra, String> {
+    let mut img = crop(src, origin, region)?;
+    mask(&mut img, region, secure);
+    Ok(img)
+}
+
+/// The Private frame: `composite`, then `mask`.
+pub fn private_frame(region: [f64; 4], layers: &[Layer], secure: &[[f64; 4]]) -> Bgra {
+    let mut img = composite(region, layers);
+    mask(&mut img, region, secure);
+    img
+}
+
 /// One captured window of the target: its pixels and where they sit
 /// (global pixels, top-left), and the parts of it the plan keeps.
 pub struct Layer<'a> {
@@ -434,6 +449,39 @@ mod tests {
             &[[-5.0, -5.0, 6.0, 6.0], [50.0, 50.0, 5.0, 5.0], [1.0, 1.0, 0.0, 0.0]],
         );
         assert!(black(&img, 0, 0) && !black(&img, 1, 1) && !black(&img, 3, 3));
+    }
+
+    #[test]
+    fn both_frames_come_out_with_the_password_field_black() {
+        let white = Bgra {
+            width: 8,
+            height: 4,
+            data: vec![255; 8 * 4 * 4],
+        };
+        let px = |img: &Bgra, x: u32, y: u32| {
+            let i = ((y * img.width + x) * 4) as usize;
+            [img.data[i], img.data[i + 1], img.data[i + 2], img.data[i + 3]]
+        };
+        // A display at (100, 50), a region inside it, a field inside the region.
+        let region = [102.0, 51.0, 4.0, 2.0];
+        let field = [[103.0, 51.0, 1.0, 1.0]];
+
+        let full = screen_frame(&white, [100.0, 50.0], region, &field).unwrap();
+        assert_eq!((full.width, full.height), (4, 2));
+        assert_eq!(px(&full, 1, 0), [0, 0, 0, 255], "the field");
+        assert_eq!(px(&full, 0, 0), [255; 4]);
+        assert_eq!(px(&full, 1, 1), [255; 4]);
+
+        let layers = [Layer {
+            image: &white,
+            origin: [100.0, 50.0],
+            keep: region,
+        }];
+        let private = private_frame(region, &layers, &field);
+        assert_eq!((private.width, private.height), (4, 2));
+        assert_eq!(px(&private, 1, 0), [0, 0, 0, 255], "the field");
+        assert_eq!(px(&private, 0, 0), [255; 4]);
+        assert_eq!(px(&private, 1, 1), [255; 4]);
     }
 
     #[test]
